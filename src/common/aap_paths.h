@@ -66,5 +66,10 @@
 #define AAP_MICVOICE_TXT AAP_DIR "/mic_voice.txt"   /* "N": fixed FACBMIC mic voice; "N auto": last auto-detected */
 #define AAP_HMI_PROFILE AAP_DIR "/hmi_profile.txt"  /* written by the plugin: HmiMain profile name or UNKNOWN */
 #define AAP_DRIVER_TXT AAP_DIR "/driver.txt"        /* "left" (default) or "right": driver seat */
+/* Carlinkit CPC200-CCPA CarPlay/AA dongle (ccpa_core.c) */
+#define AAP_CCPA_OFF  AAP_DIR "/ccpa.off"           /* exists = do not look for the dongle */
+#define AAP_CCPA_TXT  AAP_DIR "/ccpa.txt"           /* "width height [fps [dpi]]" asked from the dongle */
+#define AAP_CCPA_USBAUDIO_ON AAP_DIR "/ccpa_usbaudio.on" /* exists = dongle PCM over USB to the DSP ring;
+                                                       missing = phone audio over the car's Bluetooth */
 #define AAP_GPS_TXT   AAP_DIR "/gps.txt"            /* "off": do not send the CIC position to the phone */
 #endif
