@@ -1,7 +1,9 @@
 /* dspload: helper for the DM642 video DSP and the installer.
  *
  *   dspload patch <out>        read the car's own DSP image, check it is the known
- *                              version, write a copy with the 800-px patch to <out>
+ *                              version, write a copy with the 800-px patch to <out>;
+ *                              if AAP_DSP_SHIM exists, also add its code section
+ *                              (tools/dsp/shim; skipped with a message if it does not fit)
  *   dspload on <patched>       pathmgr_symlink(patched -> original) + DSP reboot
  *   dspload off                remove the link + DSP reboot (stock image)
  *   dspload linked <patched>   exit 0 if the link is active
@@ -111,6 +113,109 @@ static int same(const char *a, const char *b)
 static unsigned be32(const unsigned char *p) { return (unsigned)p[0] << 24 | (unsigned)p[1] << 16 | (unsigned)p[2] << 8 | p[3]; }
 static void put_be32(unsigned char *p, unsigned v) { p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v; }
 
+/* ---- TI boot table: entry, then {size, address, data padded to 4} ..., size 0.
+ * Returns the offset of the terminating 0, or -1 if the table is malformed. */
+static long bt_terminator(const unsigned char *img, long n)
+{
+    long pos = 4;
+    if (n < 8 || (n & 3)) return -1;
+    while (pos + 4 <= n) {
+        unsigned size = be32(img + pos);
+        if (size == 0) return pos;
+        if (pos + 8 > n || size > (unsigned long)(n - pos - 8)) return -1;
+        pos += 8 + ((size + 3) & ~3u);
+    }
+    return -1;
+}
+
+/* File offset of the 32-bit word at DSP address addr, or -1 */
+static long bt_offset(const unsigned char *img, long n, unsigned addr)
+{
+    long pos = 4;
+    while (pos + 8 <= n) {
+        unsigned size = be32(img + pos), base = be32(img + pos + 4);
+        if (size == 0) break;
+        if (addr >= base && addr - base + 4 <= size) return pos + 8 + (long)(addr - base);
+        pos += 8 + ((size + 3) & ~3u);
+    }
+    return -1;
+}
+
+/* Optional code payload (AAP_DSP_SHIM, from tools/dsp/shim/build_shim.py --payload),
+ * all big-endian:
+ *   "AAPSHIM1", image size, entry point     the image it was built for
+ *   count, count x {addr, old, new}         words to change (old is checked)
+ *   section address, section size, data     a new boot section, data as boot-table words
+ * Applied after the patches above. Any mismatch skips the whole payload (the image
+ * stays as without it). On success *img is replaced by a larger buffer. */
+static void apply_shim(unsigned char **img, long *n)
+{
+    unsigned char *p = 0, *out;
+    long pn, term, i, cnt, at, secsize, secaddr, need;
+    int fd = open(AAP_DSP_SHIM, O_RDONLY);
+    if (fd < 0) return;                                     /* no payload: nothing to do */
+    pn = lseek(fd, 0, SEEK_END); lseek(fd, 0, SEEK_SET);
+    if (pn < 32 || pn > 1L << 20 || !(p = malloc(pn)) || read_full(fd, p, pn) != pn) {
+        printf("SHIM_SKIPPED read failed (%ld bytes)\n", pn); close(fd); free(p); return;
+    }
+    close(fd);
+    if (memcmp(p, "AAPSHIM1", 8) || (long)be32(p + 8) != IMG_SIZE || be32(p + 12) != be32(*img)) {
+        printf("SHIM_SKIPPED built for another image\n"); free(p); return;
+    }
+    cnt = be32(p + 16);
+    at = 20 + cnt * 12;
+    if (cnt > 64 || at + 8 > pn) { printf("SHIM_SKIPPED bad payload\n"); free(p); return; }
+    secaddr = be32(p + at); secsize = be32(p + at + 4);
+    if ((secsize & 3) || secsize == 0 || at + 8 + secsize != pn) { printf("SHIM_SKIPPED bad section\n"); free(p); return; }
+    term = bt_terminator(*img, *n);
+    if (term < 0) { printf("SHIM_SKIPPED image is not a boot table\n"); free(p); return; }
+    for (i = 0; i < cnt; i++) {                             /* check everything first */
+        const unsigned char *w = p + 20 + i * 12;
+        long off = bt_offset(*img, *n, be32(w));
+        if (off < 0 || be32(*img + off) != be32(w + 4)) {
+            printf("SHIM_SKIPPED word 0x%08x is not 0x%08x\n", be32(w), be32(w + 4)); free(p); return;
+        }
+    }
+    for (i = 0; i < secsize; i += 4)                        /* the new section must be free memory */
+        if (bt_offset(*img, *n, (unsigned)(secaddr + i)) >= 0) {
+            printf("SHIM_SKIPPED section 0x%08lx overlaps the image\n", secaddr); free(p); return;
+        }
+    need = *n + 8 + secsize;
+    if (!(out = malloc(need))) { printf("SHIM_SKIPPED malloc\n"); free(p); return; }
+    for (i = 0; i < cnt; i++) {
+        const unsigned char *w = p + 20 + i * 12;
+        put_be32(*img + bt_offset(*img, *n, be32(w)), be32(w + 8));
+    }
+    memcpy(out, *img, term);                                /* sections, then ours, then the terminator */
+    put_be32(out + term, (unsigned)secsize);
+    put_be32(out + term + 4, (unsigned)secaddr);
+    memcpy(out + term + 8, p + at + 8, secsize);
+    memcpy(out + term + 8 + secsize, *img + term, *n - term);
+    printf("SHIM_OK section 0x%08lx %ld bytes, %ld words\n", secaddr, secsize, cnt);
+    free(*img); free(p);
+    *img = out; *n = need;
+}
+
+/* For "on": the patched image must be a complete boot table with the original's entry
+   point and at least its size (the optional shim makes it larger). */
+static int image_ok(const char *patched, const char *orig)
+{
+    unsigned char *a = 0, b[4]; long na; int fd, ok = 0;
+    fd = open(orig, O_RDONLY);
+    if (fd < 0 || read_full(fd, b, 4) != 4) { if (fd >= 0) close(fd); return 0; }
+    {
+        long no = lseek(fd, 0, SEEK_END);
+        close(fd);
+        fd = open(patched, O_RDONLY);
+        if (fd < 0) return 0;
+        na = lseek(fd, 0, SEEK_END); lseek(fd, 0, SEEK_SET);
+        if (na >= no && na < no + (1L << 20) && (a = malloc(na)) && read_full(fd, a, na) == na)
+            ok = be32(a) == be32(b) && bt_terminator(a, na) >= 0;
+    }
+    close(fd); free(a);
+    return ok;
+}
+
 static int patch(const char *out)
 {
     unsigned char *img; long n; int fd, i; char tmp[256];
@@ -131,6 +236,7 @@ static int patch(const char *out)
         if (w != kPatch[i].old_w) { printf("PATCH unknown DSP image (0x%lx = 0x%08x)\n", kPatch[i].off, w); free(img); return 1; }
         put_be32(img + kPatch[i].off, kPatch[i].new_w);
     }
+    apply_shim(&img, &n);
     /* Written in place: /tmp on the CIC is shmem, where rename() fails with
        EXDEV (err=18). The installer verifies and atomically installs the result. */
     (void)tmp;
@@ -159,9 +265,8 @@ int main(int argc, char **argv)
     if (!strcmp(mode, "patch") && argc > 2) return patch(argv[2]);
     if (!strcmp(mode, "linked") && argc > 2) return linked(argv[2]);
     if (!strcmp(mode, "on") && argc > 2) {
-        struct stat a, b;
         if (!linked(argv[2])) { printf("DSP_ALREADY_LINKED\n"); return 0; }
-        if (stat(argv[2], &a) || stat(ORIG, &b) || a.st_size != b.st_size) { printf("DSP_IMAGE_MISSING_OR_SIZE\n"); return 1; }
+        if (!image_ok(argv[2], ORIG)) { printf("DSP_IMAGE_MISSING_OR_SIZE\n"); return 1; }
         rc = pathmgr_symlink(argv[2], ORIG);
         printf("DSP_LINK rc=%d errno=%d\n", rc, rc ? errno : 0);
         if (rc) return 4;

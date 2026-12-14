@@ -74,6 +74,12 @@ inst "$PAY/libcicaa.so" "$DIR/libcicaa.so" 644 || { flush; exit 82; }
 prog "30 INSTALLING CICAALIVE"
 inst "$PAY/cicaalive" "$DIR/cicaalive" 755 || { flush; exit 82; }
 inst "$PAY/dspload" "$DIR/dspload" 755 || { flush; exit 82; }
+# optional DSP code payload (tools/dsp/shim, experimental): only while the stick has one
+if [ -f "$PAY/dspshim.bin" ]; then
+ inst "$PAY/dspshim.bin" "$DIR/dspshim.bin" 644 || { flush; exit 82; }
+elif [ -f "$DIR/dspshim.bin" ]; then
+ rm -f "$DIR/dspshim.bin" && { echo "REMOVED $DIR/dspshim.bin"; CHANGED=1; }
+fi
 if [ -f "$USB/AAHU.CRT" ] && [ -f "$USB/AAHU.KEY" ]; then
  inst "$USB/AAHU.CRT" "$DIR/hu.crt" 600 || { flush; exit 82; }
  inst "$USB/AAHU.KEY" "$DIR/hu.key" 600 || { flush; exit 82; }

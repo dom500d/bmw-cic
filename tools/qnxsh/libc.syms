@@ -1,0 +1,37 @@
+# Symbols the stub libc.so.2 exports (link-time only; the car's real libc.so.2 is used).
+# "func NAME" or "object NAME SIZE". Object sizes matter (copy relocations): checked
+# against upstream binaries (_Stdout 80, errno 4).
+object _Stdout 80
+object _Stderr 80
+object errno 4
+func _init_libc
+func __get_errno_ptr
+func atexit
+func exit
+func printf
+func fprintf
+func vfprintf
+func puts
+func setvbuf
+func fflush
+func malloc
+func free
+func memcmp
+func memcpy
+func memset
+func strcmp
+func strlen
+func open
+func read
+func write
+func lseek
+func close
+func unlink
+func readlink
+func sleep
+func sync
+func fsync
+func devctl
+func pathmgr_symlink
+func pathmgr_unlink
+func sysmgr_reboot
