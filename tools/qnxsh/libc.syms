@@ -84,3 +84,5 @@ func vsnprintf
 # objects' calls to GCC 16's __udivdi3 are renamed to it (same C ABI: upstream's mic_ms()
 # at 0x39122 passes the u64 dividend in r4:r5, the divisor in r6:r7 and returns r0:r1).
 func __udivdi3_i4
+# ccpa_core (CarPlay dongle backend)
+func realloc

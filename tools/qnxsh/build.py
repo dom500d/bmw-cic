@@ -146,7 +146,7 @@ def build_libcicaa(out, libs):
     srcs = [patched.get(f.name, f) for f in sorted((mbedtls / 'library').glob('*.c'))
             if f.name not in ('net_sockets.c', 'timing.c')]
     own = [ROOT / 'src' / 'libcicaa' / (n + '.c')
-           for n in ('aa_core', 'aa_usb_qnx', 'cicaa', 'aa_video', 'aa_video_native')]
+           for n in ('aa_core', 'aa_usb_qnx', 'ccpa_core', 'cicaa', 'aa_video', 'aa_video_native')]
     inc = ['-I' + str(ROOT / 'src' / 'libcicaa'), '-I' + str(mbedtls / 'include'),
            '-I' + str(mbedtls / 'library')]
 
@@ -269,8 +269,10 @@ def check(name, exe, ref, needed=('libc.so.2',), extra_known=(), soname=None):
             api = sorted(x for x in theirs if not x.startswith('mbedtls_'))
             print('  exports vs QNX-built: %d of theirs (%d API: %s), only ours %s, only theirs %s'
                   % (len(theirs), len(api), ' '.join(api), sorted(ours - theirs) or '-', sorted(theirs - ours) or '-'))
-            if ours != theirs:
-                fails.append('exported symbols differ from the QNX-built %s' % name)
+            # the plugin built against the reference needs every symbol it exports; new
+            # functions (e.g. the CarPlay backend's) are fine, a missing one is not
+            if theirs - ours:
+                fails.append('exports missing compared with the QNX-built %s' % name)
         # constant arguments at library call sites must match QNX's headers
         sys.path.insert(0, str(HERE))
         import callargs

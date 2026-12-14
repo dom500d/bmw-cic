@@ -6,6 +6,7 @@ void free(void *);
 void exit(int) __attribute__((noreturn));
 int atexit(void (*)(void));
 void *calloc(size_t, size_t);
+void *realloc(void *, size_t);
 int rand(void);
 int atoi(const char *);
 long strtol(const char *, char **, int);
