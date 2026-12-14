@@ -1,0 +1,22 @@
+# Functions the link-time stub libusbdi.so.2 exports (the car's io-usb client library is used
+# at run time). checked: exactly the usbd_* functions upstream 1.1.2 libcicaa.so imports
+# (NEEDED libusbdi.so.2). Prototypes: include/sys/usbdi.h.
+func usbd_abort_pipe
+func usbd_alloc
+func usbd_alloc_urb
+func usbd_attach
+func usbd_close_pipe
+func usbd_connect
+func usbd_detach
+func usbd_device_descriptor
+func usbd_disconnect
+func usbd_free
+func usbd_free_urb
+func usbd_hcd_info
+func usbd_interface_descriptor
+func usbd_io
+func usbd_open_pipe
+func usbd_parse_descriptors
+func usbd_setup_bulk
+func usbd_setup_vendor
+func usbd_urb_status
