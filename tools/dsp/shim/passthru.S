@@ -10,7 +10,9 @@
  *     (fetch a picture, vddGetPicture); the two kinds are counted separately. Every
  *     256 calls of a kind it logs "AAPSHIM dec|get ..." through the firmware's own log
  *     function, so the line lands in cicaalive.log. sum/max are in 62.5 MHz timer ticks
- *     (16 ns).
+ *     (16 ns); t is the clock at that moment, so between two lines of a kind
+ *     sum / (t2 - t1) is that kind's share of DSP time. The driver calls process once
+ *     per NAL unit (decode) and fetches after each (reports/DSP codec interface map.md).
  *
  * Values from build_shim.py (--defsym), found in the image it patches:
  *   ORIG1..ORIG12  original table entries (slot 0 is implementationId, not a function)
@@ -100,6 +102,7 @@ p_t1:   ldw     .d2t2   *+b15[6], b6    ; t0 (A4 = t1)
         ldw     .d1t1   *+a5[1], a7     ; sum
         ldw     .d1t1   *+a5[2], a8     ; max
         nop     4
+        mv      .l1     a4, a9          ; keep t1: logged, gives the decoder's share of time
         sub     .l1x    a4, b6, a4      ; ticks for this call (unsigned wrap is fine)
         add     .l1     1, a6, a6
         add     .l1     a4, a7, a7
@@ -111,11 +114,12 @@ p_t1:   ldw     .d2t2   *+b15[6], b6    ; t0 (A4 = t1)
         extu    .s1     a6, 24, 24, a2  ; n % 256
   [a2]  b       .s1     p_done
         nop     5
-        /* every 256th call of this kind: log(LOGLVL, fmt, n, sum, max), restart window */
+        /* every 256th call of this kind: log(LOGLVL, fmt, n, sum, max, t), restart window */
         stw     .d2t2   b4, *+b15[1]
         stw     .d2t1   a6, *+b15[2]
         stw     .d2t1   a7, *+b15[3]
         stw     .d2t1   a8, *+b15[4]
+        stw     .d2t1   a9, *+b15[5]
         zero    .l2     b4
         stw     .d1t2   b4, *+a5[1]
         stw     .d1t2   b4, *+a5[2]
@@ -140,8 +144,8 @@ stats_get:
         .word   0, 0, 0                 ; process with inBufs = NULL: the same
         .global counts
 counts: .space  4 * 13                  ; calls per table slot (slot 9 counted in stats)
-fmt_dec: .asciz "AAPSHIM dec n=%d sum=%d max=%d (62.5 MHz ticks, last 256 calls)"
-fmt_get: .asciz "AAPSHIM get n=%d sum=%d max=%d (62.5 MHz ticks, last 256 calls)"
+fmt_dec: .asciz "AAPSHIM dec n=%d sum=%d max=%d t=%u (62.5 MHz ticks)"
+fmt_get: .asciz "AAPSHIM get n=%d sum=%d max=%d t=%u (62.5 MHz ticks)"
         .align  3
         .global shim_end
 shim_end:

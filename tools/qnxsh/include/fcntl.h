@@ -5,6 +5,8 @@
 #define O_RDONLY 0
 #define O_WRONLY 1
 #define O_RDWR   2
+/* checked: upstream libcicaa.so open(log, 0x109 = O_WRONLY|O_CREAT|O_APPEND, 0644) */
+#define O_APPEND 0x8
 #define O_CREAT  0x100
 #define O_TRUNC  0x200
 int open(const char *, int, ...);

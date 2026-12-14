@@ -1,6 +1,11 @@
 #ifndef QNXSH_UNISTD_H
 #define QNXSH_UNISTD_H
 #include <_qnx.h>
+/* checked: upstream libcicaa.so's mbedtls_ms_time() calls clock_gettime(2 = CLOCK_MONOTONIC)
+   (0x20c0a), the branch mbed TLS takes only when <unistd.h> gives _POSIX_VERSION >= 199309L.
+   The exact value QNX 6.3 defines is not visible; mbed TLS is its only user and only tests
+   >= 199309L (MBEDTLS_HAVE_TIME_DATE, which tests >= 200809L, is off). */
+#define _POSIX_VERSION 199309L
 #define SEEK_SET 0
 #define SEEK_CUR 1
 #define SEEK_END 2

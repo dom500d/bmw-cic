@@ -19,11 +19,17 @@ and it measures the real decode-time budget before anyone writes a decoder.
   - Every 256 calls of a kind it logs one line through the firmware's log function:
 
     ```
-    AAPSHIM dec n=256 sum=... max=... (62.5 MHz ticks, last 256 calls)
-    AAPSHIM get n=256 sum=... max=...
+    AAPSHIM dec n=256 sum=... max=... t=... (62.5 MHz ticks)
+    AAPSHIM get n=256 sum=... max=... t=...
     ```
 
-  - The average time per decode call is sum/256 ticks; 62.5 ticks = 1 µs.
+  - The driver calls `process` once per NAL unit and fetches a picture after each
+    (`reports/DSP codec interface map.md`). So the average decode time per call,
+    sum/256 ticks (62.5 ticks = 1 µs), is per NAL. For Android Auto that is close to
+    per frame.
+  - `t` is the clock at the moment of logging. So for two lines of the same kind,
+    `sum / (t2 - t1)` is that kind's share of DSP time. dec + get together is the codec's
+    load, the budget a replacement decoder must fit into.
   - On a 500 MHz DSP, one tick is 8 CPU cycles. The 500 MHz figure is inferred from
     the timer period of 62,500 per 1 ms tick.
 

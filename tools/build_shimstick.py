@@ -51,9 +51,14 @@ to remove the shim, install again from a stick without AAP/dspshim.bin.
 5. Plug the same stick in again. The installer copies the logs to AALOGS/ on the
    stick (nothing changed, so no reboot).
 6. The lines to look for are in AALOGS/cicaalive*.log:
-     AAPSHIM dec n=256 sum=... max=...   (decode calls, 62.5 MHz ticks)
-     AAPSHIM get n=256 sum=... max=...   (picture fetches)
-   Average decode time per call = sum / 256 / 62.5 microseconds.
+     AAPSHIM dec n=256 sum=... max=... t=...   (decode calls: one per NAL unit)
+     AAPSHIM get n=256 sum=... max=... t=...   (picture fetches: one after each NAL)
+   All values are 62.5 MHz ticks (62.5 ticks = 1 microsecond).
+   - average time per decode call = sum / 256 / 62.5 us (Android Auto: about one
+     slice NAL per frame, so close to the time per frame)
+   - the decoder's share of the DSP = sum of a line / (its t - the previous line's t)
+     for the same kind; dec + get together is the codec's total load.
+   Copy the whole log; the numbers are worked out on the PC.
 """
 
 

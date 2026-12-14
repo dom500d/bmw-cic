@@ -116,7 +116,7 @@ def main():
     def logf(s):
         sp = s.r['b15']
         logs.append((s.r['a4'], s.cstr(s.rd32(sp + 4)), s.rd32(sp + 8), s.rd32(sp + 12),
-                     s.rd32(sp + 16), len(deltas['dec']), len(deltas['get'])))
+                     s.rd32(sp + 16), len(deltas['dec']), len(deltas['get']), s.rd32(sp + 20), clock[0]))
 
     sim.magic.update({ORIG[9]: proc, HTIME: htime, LOGF: logf})
     keep_ok, ret_ok, frame_ok = True, True, True
@@ -137,16 +137,17 @@ def main():
     check(ret_ok, "process: returns the original's result")
     check(frame_ok, 'process: B3 and B15 restored')
     check(keep_ok, 'process: callee-saved registers A10-A15, B10-B14 kept')
-    kinds = [(t.split()[1], n) for _, t, n, *_ in logs]
+    kinds = [(txt.split()[1], n) for _, txt, n, *_ in logs]
     check(kinds == [('dec', 256), ('dec', 512), ('get', 256)],   # 512th dec = call 767, 256th get = call 768
           'logs: dec 256, dec 512, get 256, in call order (%s)' % kinds)
-    for lvl, text, n, total, mx, ndec, nget in logs:
+    for lvl, text, n, total, mx, ndec, nget, t, now in logs:
         kind = text.split()[1]
         win = deltas[kind][n - 256:n]
         check(lvl == 1 and text.startswith('AAPSHIM %s n=%%d' % kind), '%s %d: level 1 and format text' % (kind, n))
         check((ndec if kind == 'dec' else nget) == n, '%s %d: logged on that call' % (kind, n))
         check(total == sum(win), '%s %d: window sum %d == %d ticks' % (kind, n, total, sum(win)))
         check(mx == max(win), '%s %d: window max %d == %d ticks' % (kind, n, mx, max(win)))
+        check(t == now & 0xffffffff, '%s %d: logged clock t=%d is the time of that call' % (kind, n, t))
     for kind in ('dec', 'get'):
         n, s_, m = struct.unpack('<3I', bytes(sim.mem.get(syms['stats_' + kind] + i, 0) for i in range(12)))
         d = deltas[kind]

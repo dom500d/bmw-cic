@@ -65,3 +65,22 @@ func fputc
 func fileno
 func access
 func _exit
+# libcicaa.so (all imported by upstream 1.1.2 libcicaa.so from libc.so.2)
+func calloc
+func mkdir
+func nanosleep
+func pthread_attr_init
+func pthread_attr_setdetachstate
+func pthread_attr_setstacksize
+func pthread_detach
+func rand
+func snprintf
+func sprintf
+func strchr
+func strerror
+func time
+func vsnprintf
+# QNX's libc.so.2 also exports libgcc helpers; upstream libcicaa.so imports this one. Our
+# objects' calls to GCC 16's __udivdi3 are renamed to it (same C ABI: upstream's mic_ms()
+# at 0x39122 passes the u64 dividend in r4:r5, the divisor in r6:r7 and returns r0:r1).
+func __udivdi3_i4

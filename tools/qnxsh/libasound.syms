@@ -1,0 +1,13 @@
+# Functions the link-time stub libasound.so.2 exports (the car's io-audio client library is
+# used at run time). checked: exactly the snd_pcm_* functions upstream 1.1.2 libcicaa.so
+# imports (NEEDED libasound.so.2). Prototypes: include/sys/asoundlib.h.
+func snd_pcm_close
+func snd_pcm_open
+func snd_pcm_plugin_params
+func snd_pcm_plugin_playback_drain
+func snd_pcm_plugin_prepare
+func snd_pcm_plugin_read
+func snd_pcm_plugin_set_disable
+func snd_pcm_plugin_setup
+func snd_pcm_plugin_status
+func snd_pcm_plugin_write
