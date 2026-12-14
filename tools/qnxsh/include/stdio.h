@@ -16,4 +16,14 @@ int vfprintf(FILE *, const char *, va_list);
 int puts(const char *);
 int setvbuf(FILE *, char *, int, size_t);
 int fflush(FILE *);
+FILE *fopen(const char *, const char *);
+int fclose(FILE *);
+int fscanf(FILE *, const char *, ...);
+int sscanf(const char *, const char *, ...);
+int snprintf(char *, size_t, const char *, ...);
+int sprintf(char *, const char *, ...);
+int vsnprintf(char *, size_t, const char *, va_list);
+int fputc(int, FILE *);
+int putchar(int);
+int fileno(FILE *);
 #endif

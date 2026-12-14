@@ -10,11 +10,12 @@ QNX pieces we provide ourselves:
   tools/qnxsh/include/   minimal headers, values checked against QNX-built binaries
   tools/qnxsh/libc.syms  names the link-time stub libc.so.2 exports (the car has the real one)
   tools/qnxsh/crt/crt1.S program start-up (same sequence as QNX's)
-Builds now: dspload. Every output is checked: ELF class/machine/flags, interpreter
+Builds now: dspload, cicaalive. Every output is checked: ELF class/machine/flags, interpreter
 /usr/lib/ldqnx.so.2, only libc.so.2 needed, every import declared in libc.syms, and,
 with --ref, the imports compared to a QNX-built binary of the same program.
 """
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -57,6 +58,10 @@ def stub_libc(out):
     """Link-only libc.so.2: functions as tiny bodies, data objects with their real sizes
     (an executable that uses _Stdout/errno gets copy relocations sized from these)."""
     funcs, objs = read_syms()
+    return stub_lib(out, 'libc.so.2', funcs, objs)
+
+
+def stub_lib(out, soname, funcs, objs=()):
     asm = ['.text', '.align 2']
     for n in funcs:
         asm += ['.global %s' % n, '.type %s,@function' % n, '%s:' % n, ' rts', ' nop',
@@ -65,10 +70,12 @@ def stub_libc(out):
     for n, size in objs:
         asm += ['.global %s' % n, '.type %s,@object' % n, '.size %s,%d' % (n, size),
                 '%s:' % n, ' .space %d' % size]
-    s, o, so = out / 'libc.s', out / 'libc.o', out / 'libc.so.2'
+    stubs = out / 'stubs'
+    stubs.mkdir(exist_ok=True)
+    s, o, so = stubs / (soname + '.s'), stubs / (soname + '.o'), stubs / soname
     s.write_text('\n'.join(asm) + '\n')
     run([str(BU) + 'as', '--little', '-o', o, s])
-    run([str(BU) + 'ld', '-EL', '-m', 'shlelf_nto', '-shared', '-soname', 'libc.so.2', '-o', so, o])
+    run([str(BU) + 'ld', '-EL', '-m', 'shlelf_nto', '-shared', '-soname', soname, '-o', so, o])
     return so
 
 
@@ -76,18 +83,18 @@ def libgcc():
     return Path(run([GCC, '-m4', '-ml', '-print-libgcc-file-name']).strip())
 
 
-def build_exe(name, sources, out, libc):
+def build_exe(name, sources, out, libs, extra_cflags=()):
     objs = []
     for src in sources:
         o = out / (Path(src).stem + '.o')
-        run([GCC] + CFLAGS + ['-c', src, '-o', o])
+        run([GCC] + CFLAGS + list(extra_cflags) + ['-c', src, '-o', o])
         objs.append(o)
     crt1 = out / 'crt1.o'
     run([str(BU) + 'as', '--little', '--isa=sh4', '-o', crt1, HERE / 'crt' / 'crt1.S'])
     exe = out / name
     run([str(BU) + 'ld', '-EL', '-m', 'shlelf_nto', '--dynamic-linker', '/usr/lib/ldqnx.so.2',
          '-z', 'now', '-z', 'max-page-size=0x1000', '-z', 'common-page-size=0x1000',
-         '--no-undefined', '-o', exe, crt1] + objs + [libgcc(), libc])
+         '--no-undefined', '-o', exe, crt1] + objs + [libgcc()] + list(libs))
     run([str(BU) + 'strip', exe])
     return exe
 
@@ -112,9 +119,9 @@ def elf_info(path):
     }
 
 
-def check(name, exe, ref):
+def check(name, exe, ref, needed=('libc.so.2',), extra_known=()):
     funcs, objs = read_syms()
-    known = set(funcs) | {n for n, _ in objs}
+    known = set(funcs) | {n for n, _ in objs} | set(extra_known)
     i = elf_info(exe)
     fails = []
     # QNX's own toolchain marked executables 0x8 and libraries 0x9 (sh4); never sh4a (0xc)
@@ -122,7 +129,7 @@ def check(name, exe, ref):
         fails.append('ELF header %s %s flags %s (want ELF32, SH, 0x8/0x9 = SH4)' % (i['class'], i['machine'], i['flags']))
     if i['interp'] != '/usr/lib/ldqnx.so.2':
         fails.append('interpreter %s' % i['interp'])
-    if i['needed'] != ['libc.so.2']:
+    if sorted(i['needed']) != sorted(needed):
         fails.append('NEEDED %s' % i['needed'])
     for off, vaddr, align in i['loads']:
         if align < 0x1000 or (vaddr - off) % 0x1000:
@@ -136,13 +143,23 @@ def check(name, exe, ref):
           % (name, i['class'], i['machine'], i['flags'], i['interp'], ','.join(i['needed']), len(i['imports'])))
     if ref and (Path(ref) / name).exists():
         r = elf_info(Path(ref) / name)
-        same = ('class', 'machine', 'interp', 'needed')
+        same = ('class', 'machine', 'interp')
         diff = [k for k in same if i[k] != r[k]]
+        if sorted(i['needed']) != sorted(r['needed']):
+            diff.append('needed')
         if diff:
             fails.append('differs from the QNX-built %s in %s' % (name, diff))
         print('  vs QNX-built: header/interp/needed %s; imports only ours %s, only theirs %s'
               % ('same' if not diff else 'DIFFER', sorted(set(i['imports']) - set(r['imports'])) or '-',
                  sorted(set(r['imports']) - set(i['imports'])) or '-'))
+    if ref and (Path(ref) / name).exists():
+        # constant arguments at libc call sites must match QNX's headers
+        sys.path.insert(0, str(HERE))
+        import callargs
+        diffs = callargs.compare(str(exe), str(Path(ref) / name))
+        print('  constant call arguments vs QNX-built: %s' % ('same' if not diffs else '%d functions differ' % len(diffs)))
+        for d in diffs:
+            print('    ' + d)
     for f in fails:
         print('  FAIL ' + f)
     return not fails
@@ -159,8 +176,13 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     libc = stub_libc(out)
     ok = True
-    exe = build_exe('dspload', [ROOT / 'src' / 'dspload' / 'dspload.c'], out, libc)
+    exe = build_exe('dspload', [ROOT / 'src' / 'dspload' / 'dspload.c'], out, [libc])
     ok &= check('dspload', exe, a.ref)
+    dspipc_names = json.loads((ROOT / 'tools' / 'libdspipc_symbols.json').read_text())
+    dspipc = stub_lib(out, 'libdspipc.so', dspipc_names)
+    exe = build_exe('cicaalive', [ROOT / 'src' / 'cicaalive' / 'cicaalive.c'], out, [dspipc, libc],
+                    ['-I' + str(ROOT / 'src' / 'libcicaa')])
+    ok &= check('cicaalive', exe, a.ref, needed=('libdspipc.so', 'libc.so.2'), extra_known=dspipc_names)
     print('built in %s: %s' % (out, 'OK' if ok else 'CHECKS FAILED'))
     return 0 if ok else 1
 

@@ -1,7 +1,7 @@
 # Building for the CIC without QNX Momentics (open-source toolchain)
 
 This folder builds QNX 6.3 SH4 executables for the CIC with GNU tools on macOS (or Linux).
-So far it builds `dspload`. Nothing from QNX is included or needed. The pieces that would
+So far it builds `dspload` and `cicaalive`. Nothing from QNX is included or needed. The pieces that would
 normally come from QNX's SDK are small, and they are written here from QNX's documented API
 plus what the upstream (QNX-built) binaries show.
 
@@ -9,7 +9,7 @@ plus what the upstream (QNX-built) binaries show.
 |---|---|---|
 | Compiler | GCC 16.2, target `sh4le-elf`, C only | SH4 little-endian code generator. QNX uses the standard GCC SH calling convention. |
 | Assembler, linker | GNU binutils 2.47, target `sh-unknown-nto-qnx6.3.0` | Keeps the QNX Neutrino SH linker mode (`shlelf_nto`, base 0x08040000). |
-| Headers | `include/` | Only what the sources use. Values are checked against upstream binaries: `O_CREAT` 0x100, `O_TRUNC` 0x200, `_IONBF` 2, `stdout` = `&_Stdout`, `errno` via `__get_errno_ptr()`. |
+| Headers | `include/` | Only what the sources use. Values are checked against upstream binaries. Each header notes its evidence. Examples: `O_CREAT` 0x100, `O_TRUNC` 0x200, `PROT_READ`/`PROT_WRITE` 0x100/0x200 (not Linux's 1/2), `MAP_SHARED` 1, `CLOCK_MONOTONIC` 2, `SIGBUS`/`SIGSEGV`/`SIGPIPE` 10/11/13, 16-byte `struct sigaction`, `si_addr` at offset 20, 8-byte mutex and condvar with QNX's static initializers. |
 | `libc.so.2` | generated from `libc.syms` | A link-time stub with names only; the car's real `libc.so.2` is used at run time. Data objects have their real sizes (`_Stdout` 80, `errno` 4) for copy relocations. |
 | Start-up | `crt/crt1.S` (our code) | The same sequence as QNX's crt1 (`__set_fpscr(0xc0000)`, `_init_libc(argc, argv, envp, auxv, exitf)`, `exit(main())`), read from upstream binaries. |
 
@@ -26,7 +26,10 @@ Every build is checked:
 - every import listed in `libc.syms`;
 - page-aligned LOAD segments starting at 0x08040000.
 
-With `--ref`, the imports are also compared with a QNX-built binary of the same program.
+With `--ref`, each program is also compared with a QNX-built binary of the same program:
+- its imports;
+- the constant arguments at every library call (`callargs.py`). Those come from QNX's
+  headers in both builds, so they must agree even though the compilers differ.
 Against upstream 1.1.2 `dspload`, the header, interpreter and needed list are the same.
 
 The imports differ only as expected:
@@ -56,8 +59,8 @@ If those lines appear with these values, the toolchain works on the CIC. If they
 the stick still finishes its copy and changes nothing.
 
 Not covered yet:
-- `cicaalive` and `libcicaa.so`: they need threads and `mmap`. Their QNX struct layouts
-  (pthread types and so on) must be added to `include/` and checked first.
+- `libcicaa.so`. It needs QNX's USB stack API (`usbd_*`) and audio API (`snd_pcm_*`) with
+  their struct layouts, and it is a shared library (PIC).
 - `aapsplash`.
 - The C++ plugin. `AAPlugin.so` must match the GCC 3.3 C++ conventions of BMW's HmiMain,
   which GCC 16 does not produce.
