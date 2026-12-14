@@ -23,7 +23,7 @@ MBED=${MBEDTLS_DIR:-$REPO/third_party/mbedtls}
 CC=${CC:-cc}
 CXX=${CXX:-c++}
 CLIP=$BENCH/fixtures/aa_800x480_baseline.h264
-TESTS=(aa_session cicaalive dspload dspload_shim installer dspdump plugin_state encdec dsptools dspshim qnxsh)
+TESTS=(aa_session cicaalive dspload dspload_shim installer dspdump shimstick plugin_state encdec dsptools dspshim qnxsh)
 
 if [ "${1:-}" = "--list" ]; then printf '%s\n' "${TESTS[@]}"; exit 0; fi
 [ $# -gt 0 ] && TESTS=("$@")
@@ -270,6 +270,25 @@ PY
     done
     [ -z "$(ls "$root/tmp")" ] || fail "smoke test left files in /tmp" || return 1
     [ "$(cd "$root/EFS_RO" && ls -lR . | shasum)" = "$before" ] || fail "the CIC side changed" || return 1
+}
+
+# tools/build_shimstick.py on a synthetic release zip: our dspload and payload in AAP/, our
+# installer (= the base one plus the payload step), and payloads for other images refused.
+t_shimstick() {
+    python3 "$BENCH/tools/fake_release_zip.py" base.zip || return 1
+    local img=$PWD/img.bin
+    python3 "$BENCH/tools/make_dsp_image.py" "$img" || return 1
+    python3 "$BENCH/tools/shim_payload.py" make "$img" pay.bin || return 1
+    echo "our dspload" > dspload
+    python3 "$REPO/tools/build_shimstick.py" --base base.zip --dspload dspload --payload pay.bin --out "$PWD/stick" || return 1
+    cmp dspload stick/AAP/dspload && cmp pay.bin stick/AAP/dspshim.bin || fail "AAP files not replaced" || return 1
+    [ "$(cat stick/AAP/cicaalive)" = "base cicaalive" ] || fail "base files not kept" || return 1
+    python3 "$REPO/tools/encdec_sh.py" stick/copie_scr.sh inst.sh || return 1
+    sed 's/@VERSION@/1.1.2/g' "$REPO/installer/copie_scr.plain.sh" | cmp - inst.sh || fail "installer is not ours" || return 1
+    python3 "$BENCH/tools/shim_payload.py" make "$img" bad.bin --other-image || return 1
+    python3 "$REPO/tools/build_shimstick.py" --base base.zip --dspload dspload --payload bad.bin --out "$PWD/stick2" > bad.log 2>&1
+    cat bad.log
+    expect_in bad.log 'dspload only patches' "payload for another image accepted" || return 1
 }
 
 t_plugin_state() { "$BIN/test_plugin_state"; }
