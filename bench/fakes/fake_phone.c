@@ -24,6 +24,7 @@ int cicaa_input(int kind, int code, int value);
 int cicaa_entropy(void *d, unsigned char *o, size_t n, size_t *olen);
 /* cicaa.c needs these; the host transport is ours */
 int aa_usb_open(aa_log_fn lg, aa_status_fn st, int w, aa_transport_t *t) { (void)lg; (void)st; (void)w; (void)t; return -1; }
+int aa_usb_open2(aa_log_fn lg, aa_status_fn st, int w, int c, aa_transport_t *t) { (void)lg; (void)st; (void)w; (void)c; (void)t; return -1; }
 void aa_usb_close(void) {}
 
 static void hu_log(const char *f, ...) { va_list a; va_start(a, f); fprintf(stderr, "[HU] "); vfprintf(stderr, f, a); fputc('\n', stderr); va_end(a); }

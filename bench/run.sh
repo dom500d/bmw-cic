@@ -23,7 +23,7 @@ MBED=${MBEDTLS_DIR:-$REPO/third_party/mbedtls}
 CC=${CC:-cc}
 CXX=${CXX:-c++}
 CLIP=$BENCH/fixtures/aa_800x480_baseline.h264
-TESTS=(aa_session cicaalive dspload dspload_shim installer dspdump shimstick plugin_state encdec dsptools dspshim qnxsh)
+TESTS=(aa_session carplay cicaalive dspload dspload_shim installer dspdump shimstick plugin_state encdec dsptools dspshim qnxsh)
 
 if [ "${1:-}" = "--list" ]; then printf '%s\n' "${TESTS[@]}"; exit 0; fi
 [ $# -gt 0 ] && TESTS=("$@")
@@ -48,6 +48,8 @@ build() {
         $CC "${CF[@]}" -I"$MBED/include" "-DMBEDTLS_CONFIG_FILE=<cicaa_config.h>" \
             "${HOSTF[@]}" "-DHOSTROOT=\"$ROOT\"" \
             "$BENCH/fakes/fake_phone.c" "$OUT/libcicaa/libcicaa_host.a" -lpthread -o "$BIN/fake_phone" &&
+        $CC "${CF[@]}" "${HOSTF[@]}" "-DHOSTROOT=\"$ROOT\"" \
+            "$BENCH/fakes/fake_dongle.c" "$OUT/libcicaa/libcicaa_host.a" -lpthread -o "$BIN/fake_dongle" &&
         # -Wno-pointer-to-int-cast: the crash handler logs si_addr as 32 bits (fine on the SH4)
         $CC "${CF[@]}" -Wno-pointer-to-int-cast -I"$SRC/cicaalive" "${HOSTF[@]}" "-DHOSTROOT=\"$ROOT\"" \
             "$SRC/cicaalive/cicaalive.c" "$BENCH/fakes/fake_dspipc.c" "$BENCH/host/host_shm.c" \
@@ -189,6 +191,24 @@ t_dspload_shim() {
     head -c 1000000 "$PWD/shim.bin" > trunc.bin
     "$BIN/dspload_host" on "$PWD/trunc.bin" > on2.log 2>&1; cat on2.log
     expect_in on2.log 'DSP_IMAGE_MISSING_OR_SIZE' "on accepted a truncated image" || return 1
+}
+
+# CarPlay through the Carlinkit dongle backend (ccpa_core.c) against a fake dongle: start
+# sequence, plug, High-profile video into the same queue as AA, USB audio ring, iDrive ->
+# knob/buttons, heartbeats, unplug/replug, Disconnect. The video that comes out must decode.
+t_carplay() {
+    fresh_root
+    echo "720 480 30 160" > "$ROOT/aap/ccpa.txt"
+    : > "$ROOT/aap/ccpa_usbaudio.on"
+    "$BIN/fake_dongle" "$BENCH/fixtures/carplay_720x480_high.h264" 60; local rc=$?
+    rm -f "$ROOT/aap/ccpa.txt" "$ROOT/aap/ccpa_usbaudio.on"
+    [ $rc -eq 0 ] || fail "fake_dongle exit $rc" || return 1
+    local n prof
+    n=$(decode_frames consumer_out.h264)
+    prof=$(ffprobe -v error -select_streams v:0 -show_entries stream=profile -of default=nw=1:nk=1 consumer_out.h264)
+    echo "decoded frames: $n, profile: $prof"
+    [ "${n:-0}" -ge 60 ] || fail "only ${n:-0} frames of the CarPlay video decode" || return 1
+    [ "$prof" = "High" ] || fail "profile $prof (want High, like CarPlay)" || return 1
 }
 
 # The real installer script under ksh in a fake CIC + stick; twice (second run must not reboot).

@@ -42,7 +42,7 @@ def main():
     patched = build.patched_sources(out, mbed)
     lib = [patched.get(f.name, f) for f in sorted((mbed / 'library').glob('*.c'))
            if f.name not in ('net_sockets.c', 'timing.c')]
-    own = [src / 'libcicaa' / (n + '.c') for n in ('aa_core', 'cicaa', 'aa_video', 'aa_video_native')]
+    own = [src / 'libcicaa' / (n + '.c') for n in ('aa_core', 'cicaa', 'aa_video', 'aa_video_native', 'ccpa_core')]
     own.append(BENCH / 'host' / 'host_shm.c')
 
     def compile_one(f):
