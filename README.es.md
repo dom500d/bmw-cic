@@ -18,7 +18,7 @@ el mando iDrive.
 | Salir / volver a AA (MENU, Volver, icono de salida de AA) | ✅ |
 | Llamadas | por Bluetooth del coche (HFP), como siempre |
 | Micrófono / Asistente / búsqueda por voz | ❌ no implementado |
-| Pantalla completa 1280x480 | ❌ límite del DSP (ver [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)) |
+| Pantalla completa 1280x480 | ❌ límite del DSP (ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
 
 Problemas conocidos: algún corte o congelación breve de imagen cuando el DSP va al
 100% (mapas con mucho movimiento) y ~0,5 s de retraso.
@@ -177,7 +177,7 @@ patches/                    nuestro parche a mbed TLS (se aplica a una copia al 
 third_party/mbedtls         mbed TLS 3.6.7 (submódulo git)
 tools/encdec_sh.py          codificación de copie_scr.sh que espera el CIC
 tools/hmi_profile.py        busca las direcciones del plugin en otra versión de HmiMain
-docs/ARQUITECTURA.md        cómo funciona por dentro
+docs/ARCHITECTURE.md        cómo funciona por dentro (en inglés)
 ```
 
 ## Ajustes opcionales

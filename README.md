@@ -17,7 +17,7 @@ own video DSP (TI DM642) for decoding, the car's audio path and the iDrive contr
 | Leave / return to AA (MENU, Back, AA exit icon) | ✅ |
 | Phone calls | via the car's Bluetooth (HFP), as usual |
 | Microphone / Assistant / voice search | ❌ not implemented |
-| Full screen 1280x480 | ❌ DSP limit (see [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md)) |
+| Full screen 1280x480 | ❌ DSP limit (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
 
 Known issues: occasional short audio cuts or video freezes when the DSP is at 100%
 (maps with a lot of movement), and about 0.5 s of latency.
@@ -34,7 +34,7 @@ Known issues: occasional short audio cuts or video freezes when the DSP is at 10
     addresses and the profile built from source are not tested yet.
 
   If your HmiMain is another build, the plugin touches nothing and shows
-  "HmiMain distinto: no compatible"; see [Other HmiMain builds](#other-hmimain-builds).
+  "Different HmiMain: not compatible"; see [Other HmiMain builds](#other-hmimain-builds).
 * DSP image `dvd_dm642.bin` of 2363004 bytes (the one shipped with that firmware).
   The installer checks the exact bytes before patching.
 * NBT / EVO / CIC MID are not supported.
@@ -43,15 +43,15 @@ Known issues: occasional short audio cuts or video freezes when the DSP is at 10
 
 **Multimedia → Android Auto** shows a page with:
 
-* **Conectar Android Auto** (connect): starts AA. Plug the phone into the USB port;
+* **Connect**: starts AA. Plug the phone into the USB port;
   AA appears after a few seconds. The iDrive rotary, push and directions go to the
-  phone. **MENU** or **Volver** (back) return to the car UI without closing AA;
-  pressing *Conectar* again brings AA back.
-* **Logs ON/OFF**: enables or disables logging. **By default nothing is written
+  phone. **MENU** or **Back** return to the car UI without closing AA;
+  pressing *Connect* again brings AA back.
+* **Logging**: enables or disables logging. **By default nothing is written
   anywhere.** With logs ON, files go to `/mnt/hbdebug/aap/logs/`; the next time the
   CIC boots with the install stick plugged in, they are copied to the stick
   (`AALOGS/`) and deleted from the CIC.
-* **Estado** (status): one line describing what is happening.
+* **Status line**: one line describing what is happening.
 
 Status texts follow the language set on the CIC (read from the HMI when the page
 opens and on every button press): English, Spanish, German, French, Italian, Dutch
@@ -175,7 +175,8 @@ patches/                      our patch to mbed TLS (applied to a copy at build 
 third_party/mbedtls           mbed TLS 3.6.7 (git submodule)
 tools/encdec_sh.py            copie_scr.sh encoding expected by the CIC
 tools/hmi_profile.py          finds the plugin's addresses in another HmiMain build
-docs/ARQUITECTURA.md          how it works inside (Spanish)
+docs/ARCHITECTURE.md          how it works inside
+docs/FINDINGS.md              contributor findings (GPS, keys, DSP, HmiMain profiles)
 ```
 
 ## Optional settings
